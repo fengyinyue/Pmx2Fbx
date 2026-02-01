@@ -300,6 +300,20 @@ public:
 		bool			bCalcHierarchy;
 		XMMATRIX		WorldMatrix, LocalMatrix;
 
+		// 加入旋转矩阵/四元数
+		XMMATRIX LocalRotationMatrix;
+		XMVECTOR LocalRotationQuat;
+
+		XMMATRIX CreateRotationMatrix() const
+		{
+			return XMMatrixSet(
+				LocalX.X, LocalX.Y, LocalX.Z, 0,
+				LocalY.X, LocalY.Y, LocalY.Z, 0,
+				LocalZ.X, LocalZ.Y, LocalZ.Z, 0,
+				0, 0, 0, 1
+			);
+		}
+
 		PmxBone()
 		{
 			Parent = -1;
@@ -345,8 +359,17 @@ public:
 			{
 				LocalX.Read(reader);
 				LocalZ.Read(reader);
+
+				// 新方式：先正交化得到 LocalY
 				NormalizeLocal();
+
+				// 计算旋转 Matrix
+				LocalRotationMatrix = CreateRotationMatrix();
+
+				// 如果需要四元数
+				LocalRotationQuat = XMQuaternionRotationMatrix(LocalRotationMatrix);
 			}
+
 			if (GetFlag(BoneFlags::ExtParent))
 			{
 				ExtKey = ReadElement_Int32(reader, 4, true);
@@ -364,13 +387,26 @@ public:
 
 		void NormalizeLocal()
 		{
-			LocalZ.Normalize();
-			LocalX.Normalize();
-			LocalY = Vector3::Cross(LocalZ, LocalX);
-			LocalZ = Vector3::Cross(LocalX, LocalY);
-			LocalY.Normalize();
-			LocalZ.Normalize();
+			// 读取 LocalX, LocalZ
+			Vector3 x = LocalX;
+			Vector3 z = LocalZ;
+
+			// 正交化
+			x.Normalize();
+			z.Normalize();
+
+			// 用叉乘生成 Y
+			Vector3 y = Vector3::Cross(z, x);
+			y.Normalize();
+
+			// 再次正交化 Z
+			z = Vector3::Cross(x, y);
+
+			LocalX = x;
+			LocalY = y;
+			LocalZ = z;
 		}
+
 
 		void CalcHierarchy()
 		{
